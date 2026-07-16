@@ -223,6 +223,13 @@ function class_type_label(string $type): string
  */
 function payment_method_label(string $method): string
 {
+    // Prefer an admin-configured label from the payment_methods table.
+    if (function_exists('pm_admin_label')) {
+        $label = pm_admin_label($method);
+        if ($label !== null && $label !== '') {
+            return $label;
+        }
+    }
     return match ($method) {
         'bank_transfer' => t('pm_bank'),
         'paypal'        => t('pm_paypal'),

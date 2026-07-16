@@ -282,6 +282,61 @@ input:focus, select:focus {
 }
 .offer-until { font-size: 0.78rem; color: var(--pending); font-weight: 600; }
 
+/* The `hidden` attribute must win over component display rules (e.g. .btn). */
+[hidden] { display: none !important; }
+
+/* ---------- Registration wizard ---------- */
+.wizard-progress {
+    list-style: none; display: flex; gap: 0.5rem; margin: 0 0 1rem; padding: 0;
+    counter-reset: step; flex-wrap: wrap;
+}
+.wizard-progress li {
+    display: flex; align-items: center; gap: 0.5rem; flex: 1 1 0; min-width: 130px;
+    padding: 0.6rem 0.8rem; border: 1px solid var(--border); border-radius: 10px;
+    background: #fff; color: var(--muted); font-weight: 700; font-size: 0.9rem; cursor: default;
+}
+.wizard-progress li .wp-num {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 1.7rem; height: 1.7rem; border-radius: 50%; background: var(--border); color: #fff; flex: none;
+}
+.wizard-progress li.active { border-color: var(--brand); color: var(--brand); box-shadow: var(--shadow); }
+.wizard-progress li.active .wp-num { background: var(--brand); }
+.wizard-progress li.done { color: var(--paid); cursor: pointer; }
+.wizard-progress li.done .wp-num { background: var(--paid); }
+.wizard-progress li.done .wp-num::after { content: '✓'; }
+.wizard-progress li.done .wp-num { font-size: 0; }
+.wizard-progress li.done .wp-num::after { font-size: 0.95rem; }
+
+.wizard-step { display: none; }
+.wizard-step.active { display: block; animation: fade-in .2s ease; }
+@keyframes fade-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+
+.wizard-nav { display: flex; align-items: center; gap: 0.8rem; margin-top: 1.2rem; }
+.wizard-nav #wizard-next, .wizard-nav #wizard-submit { margin-inline-start: auto; }
+.wizard-count { color: var(--muted); font-weight: 700; }
+.form-login-hint { margin-top: 0.8rem; }
+
+/* ---------- Inline validation ---------- */
+.err-msg { display: block; color: var(--pending); font-size: 0.8rem; margin-top: 0.25rem; font-weight: 600; }
+label.invalid > input, label.invalid > select, label.invalid > textarea { border-color: var(--pending); }
+label.valid > input, label.valid > select { border-color: var(--paid); }
+.plan-grid.invalid { outline: 2px solid var(--pending); outline-offset: 4px; border-radius: 12px; }
+
+/* ---------- Live price summary ---------- */
+.price-summary { border: 1px solid #f3e2b8; background: #fff9ec; border-radius: var(--radius); padding: 1rem 1.2rem; margin-top: 1rem; }
+.price-summary .ps-title { margin: 0 0 0.6rem; font-size: 1.05rem; }
+.price-summary .ps-lines { list-style: none; margin: 0; padding: 0; }
+.price-summary .ps-lines li,
+.price-summary .ps-discount,
+.price-summary .ps-total {
+    display: flex; justify-content: space-between; gap: 1rem; padding: 0.35rem 0; border-bottom: 1px dashed #e6d6a8;
+}
+.price-summary .ps-empty { color: var(--muted); border-bottom: none; }
+.price-summary .ps-discount { color: var(--paid); font-weight: 700; }
+.price-summary .ps-total { border-bottom: none; border-top: 2px solid #e6d6a8; margin-top: 0.3rem; padding-top: 0.6rem; font-weight: 800; font-size: 1.1rem; }
+.price-summary .ps-total .ps-amount { color: var(--brand); }
+.price-summary .ps-note { margin: 0.6rem 0 0; font-size: 0.8rem; }
+
 /* ---------- Children blocks (registration) ---------- */
 .child-block { border: 1px solid var(--border); border-radius: var(--radius); padding: 1.1rem; margin-bottom: 1rem; background: #fcfdff; }
 .child-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.6rem; }
@@ -325,6 +380,7 @@ input:focus, select:focus {
 .input-row { display: flex; gap: 0.5rem; }
 .input-row input { flex: 1; }
 .add-plan-form { margin-top: 0.5rem; }
+.pay-single { background: var(--info-bg); border: 1px solid var(--border); border-radius: 8px; padding: 0.6rem 0.9rem; margin: 0; }
 textarea { width: 100%; padding: 0.6rem 0.75rem; margin-top: 0.35rem; border: 1px solid var(--border); border-radius: 8px; font: inherit; }
 .logo-row { display: flex; flex-wrap: wrap; gap: 1.5rem; align-items: flex-start; margin: 1rem 0; }
 .logo-preview { display: flex; flex-direction: column; gap: 0.4rem; }

@@ -248,3 +248,77 @@ function funding_sources(): array
 {
     return ['jobcenter', 'sozialamt', 'wohngeld', 'kinderzuschlag', 'other'];
 }
+
+/* -------------------------------------------------------------------------- */
+/* Payment methods (admin-managed)                                            */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * All payment methods (for admin management), ordered.
+ */
+function get_all_payment_methods(): array
+{
+    try {
+        return db()->query('SELECT * FROM payment_methods ORDER BY sort_order, id')->fetchAll();
+    } catch (Throwable $e) {
+        return [];
+    }
+}
+
+/**
+ * Active payment methods offered on the registration form, ordered.
+ */
+function get_active_payment_methods(): array
+{
+    try {
+        return db()->query('SELECT * FROM payment_methods WHERE is_active = 1 ORDER BY sort_order, id')->fetchAll();
+    } catch (Throwable $e) {
+        return [];
+    }
+}
+
+/**
+ * The displayed label for a payment method row: the admin-entered label, or a
+ * translated fallback for the three built-in keys, or the raw key.
+ */
+function pm_label(array $method): string
+{
+    $label = trim((string) ($method['label'] ?? ''));
+    if ($label !== '') {
+        return $label;
+    }
+    return match ($method['method_key'] ?? '') {
+        'bank_transfer' => t('pay_bank_title'),
+        'paypal'        => t('pay_paypal_title'),
+        'credit_card'   => t('pay_card_title'),
+        default         => (string) ($method['method_key'] ?? ''),
+    };
+}
+
+/**
+ * The displayed description for a payment method row (admin text or fallback).
+ */
+function pm_desc(array $method): string
+{
+    $desc = trim((string) ($method['description'] ?? ''));
+    if ($desc !== '') {
+        return $desc;
+    }
+    return ($method['method_key'] ?? '') === 'bank_transfer' ? t('pay_bank_desc') : '';
+}
+
+/**
+ * Cached lookup of the admin label for a method key (used by
+ * payment_method_label() when rendering invoices). Returns null if unknown.
+ */
+function pm_admin_label(string $key): ?string
+{
+    static $map = null;
+    if ($map === null) {
+        $map = [];
+        foreach (get_all_payment_methods() as $m) {
+            $map[$m['method_key']] = $m;
+        }
+    }
+    return isset($map[$key]) ? pm_label($map[$key]) : null;
+}

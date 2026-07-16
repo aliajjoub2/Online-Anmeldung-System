@@ -73,8 +73,8 @@ function random_children_count(): int
 
 /* ----------------------- Prepared statements ----------------------------- */
 $userStmt = $pdo->prepare('INSERT INTO users (role, email, password_hash) VALUES (?, ?, ?)');
-$parStmt  = $pdo->prepare('INSERT INTO parents (user_id, full_name, address, phone, dob) VALUES (?, ?, ?, ?, ?)');
-$stuStmt  = $pdo->prepare('INSERT INTO students (parent_id, full_name, dob, grade) VALUES (?, ?, ?, ?)');
+$parStmt  = $pdo->prepare('INSERT INTO parents (user_id, first_name, last_name, full_name, address, phone, dob) VALUES (?, ?, ?, ?, ?, ?, ?)');
+$stuStmt  = $pdo->prepare('INSERT INTO students (parent_id, first_name, last_name, full_name, dob, grade) VALUES (?, ?, ?, ?, ?, ?)');
 $conStmt  = $pdo->prepare(
     'INSERT INTO contracts
         (parent_id, student_id, duration_months, class_type, signature_data, agreed_to_terms,
@@ -111,7 +111,7 @@ try {
         $address    = $streets[array_rand($streets)] . ' ' . random_int(1, 199) . ', ' . random_int(10000, 99999) . ' ' . $city;
         $phone      = '01' . random_int(50, 79) . str_pad((string) random_int(0, 9999999), 7, '0', STR_PAD_LEFT);
         $parentDob  = sprintf('%04d-%02d-%02d', random_int(1975, 1992), random_int(1, 12), random_int(1, 28));
-        $parStmt->execute([$userId, $parentName, $address, $phone, $parentDob]);
+        $parStmt->execute([$userId, $fn, $ln, $parentName, $address, $phone, $parentDob]);
         $parentId = (int) $pdo->lastInsertId();
 
         $numChildren = random_children_count();
@@ -132,9 +132,10 @@ try {
             $monthly  = apply_discount((float) $m['monthly'], $discount);
             $endDate  = (clone $startDate)->modify("+{$duration} months");
 
-            $childName = $firstNames[array_rand($firstNames)] . ' ' . $ln;
-            $childDob  = sprintf('%04d-%02d-%02d', random_int(2008, 2019), random_int(1, 12), random_int(1, 28));
-            $stuStmt->execute([$parentId, $childName, $childDob, $grades[array_rand($grades)]]);
+            $childFirst = $firstNames[array_rand($firstNames)];
+            $childName  = $childFirst . ' ' . $ln;
+            $childDob   = sprintf('%04d-%02d-%02d', random_int(2008, 2019), random_int(1, 12), random_int(1, 28));
+            $stuStmt->execute([$parentId, $childFirst, $ln, $childName, $childDob, $grades[array_rand($grades)]]);
             $studentId = (int) $pdo->lastInsertId();
 
             $conStmt->execute([

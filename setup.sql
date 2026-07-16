@@ -43,7 +43,9 @@ CREATE TABLE users (
 CREATE TABLE parents (
     id          INT UNSIGNED NOT NULL AUTO_INCREMENT,
     user_id     INT UNSIGNED NOT NULL,
-    full_name   VARCHAR(150) NOT NULL,
+    first_name  VARCHAR(100) NOT NULL,
+    last_name   VARCHAR(100) NOT NULL,
+    full_name   VARCHAR(201) NOT NULL,              -- derived: first_name + ' ' + last_name
     address     VARCHAR(255) NOT NULL,
     phone       VARCHAR(40)  NOT NULL,
     dob         DATE NULL,                          -- parent's date of birth
@@ -60,7 +62,9 @@ CREATE TABLE parents (
 CREATE TABLE students (
     id          INT UNSIGNED NOT NULL AUTO_INCREMENT,
     parent_id   INT UNSIGNED NOT NULL,
-    full_name   VARCHAR(150) NOT NULL,
+    first_name  VARCHAR(100) NOT NULL,
+    last_name   VARCHAR(100) NOT NULL,
+    full_name   VARCHAR(201) NOT NULL,              -- derived: first_name + ' ' + last_name
     dob         DATE NOT NULL,                      -- student's date of birth
     grade       VARCHAR(100) NOT NULL,              -- current grade / school level
     created_at  TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -111,7 +115,7 @@ CREATE TABLE invoices_payments (
     amount          DECIMAL(10,2) NOT NULL,
     due_date        DATE NOT NULL,
     status          ENUM('pending', 'paid') NOT NULL DEFAULT 'pending',
-    payment_method  ENUM('bank_transfer', 'paypal', 'credit_card') NOT NULL DEFAULT 'bank_transfer',
+    payment_method  VARCHAR(32) NOT NULL DEFAULT 'bank_transfer', -- key into payment_methods
     paid_at         TIMESTAMP NULL DEFAULT NULL,    -- filled when admin marks as paid
     created_at      TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (id),
@@ -138,6 +142,28 @@ INSERT INTO settings (setting_key, setting_value) VALUES
     ('session_minutes', '45'),          -- length of one lesson (informational)
     ('assistance_note', ''),            -- optional note about social-assistance funding
     ('price_intro', '');                -- optional intro text on the public price list
+
+-- ----------------------------------------------------------------------------
+-- payment_methods: admin-managed list of accepted payment methods. An empty
+-- `label` falls back to a translated default (for the built-in keys). The
+-- registration form renders the active methods; if only one is active it is
+-- shown as a small note instead of a selectable list.
+-- ----------------------------------------------------------------------------
+CREATE TABLE payment_methods (
+    id          INT UNSIGNED NOT NULL AUTO_INCREMENT,
+    method_key  VARCHAR(32) NOT NULL,
+    label       VARCHAR(100) NULL,
+    description VARCHAR(255) NULL,
+    is_active   TINYINT(1) NOT NULL DEFAULT 0,
+    sort_order  SMALLINT UNSIGNED NOT NULL DEFAULT 0,
+    PRIMARY KEY (id),
+    UNIQUE KEY uq_pm_key (method_key)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+INSERT INTO payment_methods (method_key, label, description, is_active, sort_order) VALUES
+    ('bank_transfer', NULL, NULL, 1, 1),
+    ('paypal',        NULL, NULL, 0, 2),
+    ('credit_card',   NULL, NULL, 0, 3);
 
 -- ----------------------------------------------------------------------------
 -- durations: the contract durations offered on the registration form.

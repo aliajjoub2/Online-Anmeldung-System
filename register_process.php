@@ -21,7 +21,9 @@ verify_csrf();
 $errors = [];
 
 /* ----------------------- 1. Parent fields -------------------------------- */
-$parentName = post_string('parent_name');
+$parentFirst = post_string('parent_first_name');
+$parentLast  = post_string('parent_last_name');
+$parentName  = trim($parentFirst . ' ' . $parentLast);
 $email      = valid_email($_POST['email'] ?? '');
 $phone      = post_string('phone');
 $address    = post_string('address');
@@ -29,7 +31,7 @@ $parentDob  = valid_date($_POST['parent_dob'] ?? '');
 $password   = (string) ($_POST['password'] ?? '');
 $passwordConfirm = (string) ($_POST['password_confirm'] ?? '');
 
-if ($parentName === '')             { $errors[] = t('err_parent_name'); }
+if ($parentFirst === '' || $parentLast === '') { $errors[] = t('err_parent_name'); }
 if ($email === null)                { $errors[] = t('err_email'); }
 if ($phone === '')                  { $errors[] = t('err_phone'); }
 if ($address === '')                { $errors[] = t('err_address'); }
@@ -38,28 +40,37 @@ if ($password !== $passwordConfirm) { $errors[] = t('err_password_match'); }
 
 /* ----------------------- 2. Children ------------------------------------- */
 // The form sends parallel arrays keyed by a child index.
-$names  = (array) ($_POST['student_name'] ?? []);
+$firstNames = (array) ($_POST['student_first'] ?? []);
+$lastNames  = (array) ($_POST['student_last'] ?? []);
 $dobs   = (array) ($_POST['student_dob'] ?? []);
 $grades = (array) ($_POST['grade'] ?? []);
 $planIds= (array) ($_POST['plan_id'] ?? []);
 
 $children = [];
 foreach ($planIds as $idx => $rawPlanId) {
-    $name  = clean_string((string) ($names[$idx] ?? ''));
+    $first = clean_string((string) ($firstNames[$idx] ?? ''));
+    $last  = clean_string((string) ($lastNames[$idx] ?? ''));
     $dob   = valid_date((string) ($dobs[$idx] ?? ''));
     $grade = clean_string((string) ($grades[$idx] ?? ''));
     $plan  = get_plan((int) $rawPlanId);
 
     // Skip fully-empty rows; validate partially-filled ones.
-    if ($name === '' && $dob === null && $grade === '' && !$plan) {
+    if ($first === '' && $last === '' && $dob === null && $grade === '' && !$plan) {
         continue;
     }
-    if ($name === '')  { $errors[] = t('err_student_name'); }
+    if ($first === '' || $last === '') { $errors[] = t('err_student_name'); }
     if ($dob === null) { $errors[] = t('err_student_dob'); }
     if ($grade === '') { $errors[] = t('err_grade'); }
     if (!$plan || !$plan['is_active']) { $errors[] = t('err_plan'); continue; }
 
-    $children[] = ['name' => $name, 'dob' => $dob, 'grade' => $grade, 'plan' => $plan];
+    $children[] = [
+        'first' => $first,
+        'last'  => $last,
+        'name'  => trim($first . ' ' . $last),
+        'dob'   => $dob,
+        'grade' => $grade,
+        'plan'  => $plan,
+    ];
 }
 
 if (!$children) {
@@ -68,7 +79,9 @@ if (!$children) {
 
 /* ----------------------- 3. Payment / funding / legal -------------------- */
 $paymentMethod = post_string('payment_method');
-if ($paymentMethod !== 'bank_transfer') { $errors[] = t('err_payment_method'); }
+$activePmKeys  = array_column(get_active_payment_methods(), 'method_key');
+if (!$activePmKeys) { $activePmKeys = ['bank_transfer']; }
+if (!in_array($paymentMethod, $activePmKeys, true)) { $errors[] = t('err_payment_method'); }
 
 $assistance       = !empty($_POST['assistance']);
 $assistanceSource = post_string('assistance_source');
@@ -88,7 +101,8 @@ if (!preg_match('#^data:image/png;base64,[A-Za-z0-9+/=]+$#', $signature) || strl
 /* ----------------------- 4. Bail out on errors --------------------------- */
 if ($errors) {
     $_SESSION['old'] = [
-        'parent_name' => $parentName,
+        'parent_first_name' => $parentFirst,
+        'parent_last_name'  => $parentLast,
         'email'       => $_POST['email'] ?? '',
         'phone'       => $phone,
         'address'     => $address,
@@ -127,11 +141,11 @@ try {
     $stmt->execute(['parent', $email, $passwordHash]);
     $userId = (int) $pdo->lastInsertId();
 
-    $stmt = $pdo->prepare('INSERT INTO parents (user_id, full_name, address, phone, dob) VALUES (?, ?, ?, ?, ?)');
-    $stmt->execute([$userId, $parentName, $address, $phone, $parentDob]);
+    $stmt = $pdo->prepare('INSERT INTO parents (user_id, first_name, last_name, full_name, address, phone, dob) VALUES (?, ?, ?, ?, ?, ?, ?)');
+    $stmt->execute([$userId, $parentFirst, $parentLast, $parentName, $address, $phone, $parentDob]);
     $parentId = (int) $pdo->lastInsertId();
 
-    $studentStmt  = $pdo->prepare('INSERT INTO students (parent_id, full_name, dob, grade) VALUES (?, ?, ?, ?)');
+    $studentStmt  = $pdo->prepare('INSERT INTO students (parent_id, first_name, last_name, full_name, dob, grade) VALUES (?, ?, ?, ?, ?, ?)');
     $contractStmt = $pdo->prepare(
         'INSERT INTO contracts
             (parent_id, student_id, duration_months, class_type, signature_data, agreed_to_terms,
@@ -151,7 +165,7 @@ try {
         $monthly  = apply_discount((float) $m['monthly'], $discountPercent);
         $endDate  = (clone $startDate)->modify("+{$duration} months");
 
-        $studentStmt->execute([$parentId, $child['name'], $child['dob'], $child['grade']]);
+        $studentStmt->execute([$parentId, $child['first'], $child['last'], $child['name'], $child['dob'], $child['grade']]);
         $studentId = (int) $pdo->lastInsertId();
 
         $contractStmt->execute([
@@ -174,7 +188,7 @@ try {
 
         for ($i = 0; $i < $duration; $i++) {
             $dueDate = (clone $startDate)->modify("+{$i} months")->format('Y-m-d');
-            $invoiceStmt->execute([$contractId, $monthly, $dueDate, 'pending', 'bank_transfer']);
+            $invoiceStmt->execute([$contractId, $monthly, $dueDate, 'pending', $paymentMethod]);
         }
     }
 

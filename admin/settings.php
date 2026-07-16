@@ -171,14 +171,68 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         redirect('/admin/settings.php');
     }
 
+    // ---- 4a. Update payment methods ------------------------------------
+    if ($action === 'payments') {
+        $ids       = array_map('intval', (array) ($_POST['pm_ids'] ?? []));
+        $activeIds = array_map('intval', (array) ($_POST['pm_active'] ?? []));
+        $stmt = $pdo->prepare(
+            'UPDATE payment_methods SET label = ?, description = ?, is_active = ? WHERE id = ?'
+        );
+        foreach ($ids as $id) {
+            $label = trim((string) ($_POST['pm_label'][$id] ?? ''));
+            $desc  = trim((string) ($_POST['pm_desc'][$id] ?? ''));
+            $stmt->execute([
+                $label !== '' ? $label : null,
+                $desc !== '' ? $desc : null,
+                in_array($id, $activeIds, true) ? 1 : 0,
+                $id,
+            ]);
+        }
+        set_flash('success', t('set_payments_saved'));
+        redirect('/admin/settings.php');
+    }
+
+    // ---- 4b. Add a payment method --------------------------------------
+    if ($action === 'add_payment') {
+        // Normalise the key to a safe slug (letters, digits, underscore).
+        $key = strtolower(trim((string) ($_POST['method_key'] ?? '')));
+        $key = preg_replace('/[^a-z0-9_]+/', '_', $key);
+        $key = trim((string) $key, '_');
+        $label = trim((string) ($_POST['label'] ?? ''));
+        $desc  = trim((string) ($_POST['description'] ?? ''));
+
+        if ($key !== '' && strlen($key) <= 32) {
+            $max  = (int) $pdo->query('SELECT COALESCE(MAX(sort_order),0) FROM payment_methods')->fetchColumn();
+            $stmt = $pdo->prepare(
+                'INSERT INTO payment_methods (method_key, label, description, is_active, sort_order)
+                 VALUES (?, ?, ?, 1, ?)
+                 ON DUPLICATE KEY UPDATE label = VALUES(label), description = VALUES(description), is_active = 1'
+            );
+            $stmt->execute([$key, $label !== '' ? $label : null, $desc !== '' ? $desc : null, $max + 1]);
+            set_flash('success', t('set_pm_added'));
+        } else {
+            set_flash('error', t('err_pm_key'));
+        }
+        redirect('/admin/settings.php');
+    }
+
+    // ---- 4c. Delete a payment method -----------------------------------
+    if ($action === 'delete_payment') {
+        $stmt = $pdo->prepare('DELETE FROM payment_methods WHERE id = ?');
+        $stmt->execute([(int) ($_POST['id'] ?? 0)]);
+        set_flash('success', t('set_pm_deleted'));
+        redirect('/admin/settings.php');
+    }
+
     redirect('/admin/settings.php');
 }
 
 /* -------------------------------------------------------------------------- */
 /* Load current data for display                                              */
 /* -------------------------------------------------------------------------- */
-$allPlans = get_all_plans();
-$logo     = logo_path();
+$allPlans   = get_all_plans();
+$allMethods = get_all_payment_methods();
+$logo       = logo_path();
 
 $page_title = t('nav_settings');
 require __DIR__ . '/../includes/header.php';
@@ -345,6 +399,71 @@ require __DIR__ . '/../includes/header.php';
             </label>
         </div>
         <button type="submit" class="btn btn-outline"><?= e(t('set_add_plan')) ?></button>
+    </form>
+</section>
+
+<!-- ================= 4. Payment methods ================= -->
+<section class="card">
+    <h2><?= e(t('set_payments')) ?></h2>
+    <p class="muted"><?= e(t('set_payments_hint')) ?></p>
+    <form method="post" action="/admin/settings.php">
+        <?= csrf_field() ?>
+        <input type="hidden" name="form" value="payments">
+        <div class="table-scroll">
+        <table class="table">
+            <thead>
+                <tr>
+                    <th><?= e(t('set_pm_key')) ?></th>
+                    <th><?= e(t('set_pm_label')) ?></th>
+                    <th><?= e(t('set_pm_desc')) ?></th>
+                    <th><?= e(t('set_active')) ?></th>
+                    <th><?= e(t('th_action')) ?></th>
+                </tr>
+            </thead>
+            <tbody>
+                <?php foreach ($allMethods as $pm): ?>
+                    <?php $id = (int) $pm['id']; ?>
+                    <tr>
+                        <td><code><?= e($pm['method_key']) ?></code>
+                            <input type="hidden" name="pm_ids[]" value="<?= $id ?>"></td>
+                        <td><input type="text" name="pm_label[<?= $id ?>]" value="<?= e((string) ($pm['label'] ?? '')) ?>" placeholder="<?= e(pm_label($pm)) ?>"></td>
+                        <td><input type="text" name="pm_desc[<?= $id ?>]" value="<?= e((string) ($pm['description'] ?? '')) ?>"></td>
+                        <td style="text-align:center"><input type="checkbox" name="pm_active[]" value="<?= $id ?>" <?= $pm['is_active'] ? 'checked' : '' ?>></td>
+                        <td><button type="submit" form="delpm-<?= $id ?>" class="btn btn-outline btn-sm"><?= e(t('remove')) ?></button></td>
+                    </tr>
+                <?php endforeach; ?>
+            </tbody>
+        </table>
+        </div>
+        <button type="submit" class="btn btn-primary"><?= e(t('btn_save')) ?></button>
+    </form>
+
+    <?php foreach ($allMethods as $pm): ?>
+        <form id="delpm-<?= (int) $pm['id'] ?>" method="post" action="/admin/settings.php"
+              onsubmit="return confirm('<?= e(t('confirm_delete_payment')) ?>');" class="hidden-form">
+            <?= csrf_field() ?>
+            <input type="hidden" name="form" value="delete_payment">
+            <input type="hidden" name="id" value="<?= (int) $pm['id'] ?>">
+        </form>
+    <?php endforeach; ?>
+
+    <h3><?= e(t('set_add_payment')) ?></h3>
+    <form method="post" action="/admin/settings.php" class="add-plan-form">
+        <?= csrf_field() ?>
+        <input type="hidden" name="form" value="add_payment">
+        <div class="grid-2">
+            <label><?= e(t('set_pm_key')) ?>
+                <input type="text" name="method_key" placeholder="z.B. cash / paypal" required>
+                <small><?= e(t('set_pm_key_hint')) ?></small>
+            </label>
+            <label><?= e(t('set_pm_label')) ?>
+                <input type="text" name="label" placeholder="<?= e(t('set_pm_label')) ?>">
+            </label>
+            <label class="span-2"><?= e(t('set_pm_desc')) ?>
+                <input type="text" name="description">
+            </label>
+        </div>
+        <button type="submit" class="btn btn-outline"><?= e(t('set_add_payment')) ?></button>
     </form>
 </section>
 
